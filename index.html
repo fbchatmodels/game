@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root { --gold: #ffcc00; --cyan: #00e6e6; --bg: #0a0a0b; --card: #161618; }
+        body { font-family: 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: white; margin: 0; padding: 15px; user-select: none; }
+        
+        .header { text-align: center; margin-bottom: 25px; }
+        .header h1 { 
+            color: var(--gold); font-size: 22px; text-transform: uppercase; letter-spacing: 2px; 
+            text-shadow: 0 0 15px rgba(255,204,0,0.4); margin: 10px 0;
+        }
+        
+        .section-title { 
+            color: var(--cyan); font-size: 13px; font-weight: bold; margin: 25px 0 12px 5px; 
+            text-transform: uppercase; display: flex; align-items: center; 
+        }
+        .section-title::before { content: ""; width: 4px; height: 15px; background: var(--cyan); margin-right: 8px; border-radius: 2px; box-shadow: 0 0 8px var(--cyan); }
+
+        .mission-card { 
+            background: var(--card); border: 1px solid #2a2a2e; border-radius: 16px; 
+            padding: 16px; margin-bottom: 12px; position: relative; transition: 0.3s; 
+        }
+        .mission-card.claimed { opacity: 0.5; filter: grayscale(0.5); }
+        
+        .flex-row { display: flex; justify-content: space-between; align-items: flex-start; }
+        .m-name { font-weight: 700; font-size: 16px; margin-bottom: 4px; }
+        .m-reward { color: var(--gold); font-weight: 800; font-size: 15px; background: rgba(255,204,0,0.1); padding: 2px 8px; border-radius: 6px; }
+        .m-desc { color: #888; font-size: 12px; margin-bottom: 12px; display: block; }
+
+        .prog-container { background: #252528; height: 10px; border-radius: 5px; position: relative; margin-bottom: 8px; overflow: hidden; }
+        .prog-fill { 
+            height: 100%; border-radius: 5px; background: linear-gradient(90deg, #0077ff, var(--cyan)); 
+            width: 0%; transition: 1s cubic-bezier(0.1, 0.5, 0.5, 1); box-shadow: 0 0 10px rgba(0,230,230,0.3); 
+        }
+        .prog-text { font-size: 11px; color: #666; display: flex; justify-content: space-between; }
+
+        .btn { 
+            width: 100%; padding: 12px; border-radius: 12px; border: none; font-weight: bold; 
+            margin-top: 10px; cursor: pointer; text-transform: uppercase; font-size: 13px; transition: 0.2s;
+        }
+        .btn-ready { background: linear-gradient(135deg, #ffcc00, #ff9900); color: #000; box-shadow: 0 4px 15px rgba(255,153,0,0.3); }
+        .btn-ready:active { transform: scale(0.97); }
+        .btn-lock { background: #2a2a2e; color: #555; cursor: not-allowed; }
+        .btn-claimed { background: #111; color: #444; border: 1px solid #222; cursor: default; }
+    </style>
+</head>
+<body>
+    <div class="header"><h1>🎮 TRUNG TÂM NHIỆM VỤ</h1></div>
+    <div id="content"></div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        const urlParams = new URLSearchParams(window.location.search);
+        
+        // Lấy danh sách ID đã nhận từ URL
+        const claimedStr = urlParams.get('claimed') || "";
+        const claimedList = claimedStr.split(',');
+
+        const stats = {
+            bet: parseInt(urlParams.get('bet')) || 0,
+            dep: parseInt(urlParams.get('dep')) || 0,
+            win: parseInt(urlParams.get('win')) || 0,
+            lose: parseInt(urlParams.get('lose')) || 0
+        };
+
+        const missionGroups = [
+            {
+                group: "Nhiệm vụ Cược (Ngày)",
+                items: [
+                    { id: 'bet_500k', name: '🔥 Tân Thủ Vào Nghề', target: 500000, reward: 50000, type: 'bet' },
+                    { id: 'bet_1m', name: '🏆 Chiến Thần Cược', target: 1000000, reward: 100000, type: 'bet' },
+                    { id: 'bet_10m', name: '👑 Bậc Thầy Hội Chiến', target: 10000000, reward: 600000, type: 'bet' }
+                ]
+            },
+            {
+                group: "Nhiệm vụ Nạp",
+                items: [
+                    { id: 'dep_100k', name: '💰 Nạp Đầu Ngày', target: 100000, reward: 33333, type: 'dep' },
+                    { id: 'dep_2m', name: '🐋 Vua Nạp Tiền', target: 2000000, reward: 222222, type: 'dep' }
+                ]
+            },
+            {
+                group: "Nhiệm vụ Đặc Biệt",
+                items: [
+                    { id: 'win_2m', name: '💎 Đại Thắng Hôm Nay', target: 2000000, reward: 88888, type: 'win' },
+                    { id: 'lose_1m', name: '🛡️ Bảo Hiểm Về Bờ', target: 1000000, reward: 50000, type: 'lose' }
+                ]
+            }
+        ];
+
+        function render() {
+            let html = '';
+            missionGroups.forEach(g => {
+                html += `<div class="section-title">${g.group}</div>`;
+                g.items.forEach(m => {
+                    const current = stats[m.type];
+                    const percent = Math.min(100, (current / m.target) * 100);
+                    const isDone = current >= m.target;
+                    const isClaimed = claimedList.includes(m.id);
+                    
+                    let btnClass = 'btn-lock';
+                    let btnText = 'Chưa Đủ Điều Kiện';
+                    let btnAction = '';
+
+                    if (isClaimed) {
+                        btnClass = 'btn-claimed';
+                        btnText = '✅ Đã Nhận Thưởng';
+                    } else if (isDone) {
+                        btnClass = 'btn-ready';
+                        btnText = 'Nhận Thưởng Ngay';
+                        btnAction = `onclick="claim('${m.id}')"`;
+                    }
+
+                    html += `
+                        <div class="mission-card ${isClaimed ? 'claimed' : ''}">
+                            <div class="flex-row">
+                                <div class="m-name">${m.name}</div>
+                                <div class="m-reward">+${m.reward.toLocaleString()}đ</div>
+                            </div>
+                            <span class="m-desc">Mục tiêu: ${m.target.toLocaleString()}đ</span>
+                            <div class="prog-container"><div class="prog-fill" style="width: ${percent}%"></div></div>
+                            <div class="prog-text">
+                                <span>Tiến độ: ${percent.toFixed(1)}%</span>
+                                <span>${current.toLocaleString()} / ${m.target.toLocaleString()}</span>
+                            </div>
+                            <button class="btn ${btnClass}" ${btnAction}>
+                                ${btnText}
+                            </button>
+                        </div>`;
+                });
+            });
+            document.getElementById('content').innerHTML = html;
+        }
+
+        function claim(id) {
+            tg.sendData(JSON.stringify({ action: "claim_mission", mission_id: id }));
+            tg.close();
+        }
+        render();
+    </script>
+</body>
+</html>
